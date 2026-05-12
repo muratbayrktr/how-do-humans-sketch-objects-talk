@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How Do Humans Sketch Objects? — Eitz, Hays, Alexa (SIGGRAPH 2012)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&family=Architects+Daughter&family=Crimson+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#f4ecd8;
+  --paper-warm:#efe5c8;
+  --paper-shadow:#d8ceb1;
+  --ink:#1a1814;
+  --ink-soft:#3d362c;
+  --pencil:#5b5246;
+  --muted:#8a8170;
+  --accent:#b23a2b;
+  --accent-2:#1f5a76;
+  --highlight:#f3c64a;
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden}
+body{
+  background:var(--paper);
+  color:var(--ink);
+  font-family:'Crimson Pro',Georgia,serif;
+  font-size:18px;
+  /* paper grain */
+  background-image:
+    radial-gradient(circle at 25% 25%, rgba(120,90,40,0.04) 1px, transparent 1.5px),
+    radial-gradient(circle at 75% 65%, rgba(80,60,30,0.04) 1px, transparent 1.5px),
+    radial-gradient(circle at 50% 90%, rgba(140,110,60,0.03) 1px, transparent 1.5px);
+  background-size:7px 7px, 11px 11px, 17px 17px;
+}
+
+/* Subtle vignette */
+body::before{
+  content:"";position:fixed;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at center, transparent 55%, rgba(60,40,10,0.10) 100%);
+  z-index:1;
+}
+
+.deck{position:relative;width:100vw;height:100vh;z-index:2}
+
+.slide{
+  position:absolute;inset:0;
+  padding:5vh 6vw;
+  display:flex;flex-direction:column;
+  opacity:0;visibility:hidden;
+  transition:opacity 360ms ease;
+  overflow:hidden;
+}
+.slide.active{opacity:1;visibility:visible;z-index:3}
+
+/* Typography */
+.kicker{font-family:'JetBrains Mono',monospace;font-size:.78rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.title{font-family:'Caveat',cursive;font-weight:700;color:var(--ink);line-height:.95;letter-spacing:-.01em}
+.heading{font-family:'Caveat',cursive;font-weight:700;font-size:clamp(2.8rem,5.4vw,5.2rem);line-height:1;margin-bottom:.4em}
+.subhead{font-family:'Caveat',cursive;font-weight:600;font-size:clamp(1.6rem,2.4vw,2.4rem);color:var(--accent);line-height:1.05}
+.body-text{font-family:'Crimson Pro',serif;font-size:clamp(1.05rem,1.45vw,1.45rem);line-height:1.55;color:var(--ink-soft);max-width:62ch}
+.pull{font-family:'Crimson Pro',serif;font-style:italic;font-size:clamp(1.2rem,1.7vw,1.7rem);line-height:1.4;color:var(--ink)}
+.stat{font-family:'Caveat',cursive;font-weight:700;color:var(--accent);line-height:.85}
+.mono{font-family:'JetBrains Mono',monospace;color:var(--pencil);font-size:.85rem}
+.handwritten{font-family:'Architects Daughter',cursive}
+em.ink{font-style:italic;color:var(--ink)}
+strong.ink{font-weight:700;color:var(--ink)}
+.accent-c{color:var(--accent)}
+
+/* Sketchy underline using SVG bg */
+.scribble{
+  position:relative;display:inline-block;padding:0 .1em .25em;
+}
+.scribble::after{
+  content:"";position:absolute;left:-2%;right:-2%;bottom:-.05em;height:14px;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 12' preserveAspectRatio='none'><path d='M2 8 C 30 2, 60 11, 90 6 S 150 10, 198 4' stroke='%23b23a2b' stroke-width='2.4' fill='none' stroke-linecap='round'/></svg>");
+  background-repeat:no-repeat;background-size:100% 100%;
+}
+
+/* Hand-drawn box */
+.sketchbox{
+  position:relative;padding:1.4rem 1.6rem;background:rgba(255,250,235,.55);
+  border:none;
+}
+.sketchbox::before{
+  content:"";position:absolute;inset:-2px;
+  border:2px solid var(--ink);
+  border-radius:14px 8px 16px 6px / 8px 14px 8px 16px;
+  transform:rotate(-.4deg);
+  pointer-events:none;
+}
+.sketchbox.thin::before{border-width:1.4px}
+.sketchbox.tilt-r::before{transform:rotate(.5deg)}
+.sketchbox.dashed::before{border-style:dashed}
+
+/* Numbered "card" with circle index */
+.card{display:flex;gap:1.1rem;align-items:flex-start}
+.card .num{
+  flex:0 0 auto;width:3.4rem;height:3.4rem;border-radius:50%;
+  display:grid;place-items:center;
+  font-family:'Caveat',cursive;font-weight:700;font-size:2.2rem;color:var(--paper);
+  background:var(--ink);
+  transform:rotate(-3deg);
+}
+.card .num.alt{background:var(--accent)}
+.card .num.alt2{background:var(--accent-2)}
+.card .text{flex:1}
+.card .text h3{font-family:'Caveat',cursive;font-weight:700;font-size:2.4rem;line-height:1;color:var(--ink)}
+.card .text p{font-size:1.15rem;line-height:1.5;color:var(--ink-soft);margin-top:.3rem}
+
+/* Frame around figures */
+.figframe{
+  background:#fffaf0;
+  padding:.9rem;
+  box-shadow:
+    0 1px 0 rgba(0,0,0,.1),
+    1px 3px 8px rgba(0,0,0,.10),
+    3px 8px 18px rgba(0,0,0,.08);
+  border:1px solid rgba(70,50,20,.18);
+  position:relative;
+  transform:rotate(-.3deg);
+}
+.figframe.tilt-r{transform:rotate(.4deg)}
+.figframe.tilt-l{transform:rotate(-.7deg)}
+.figframe img{display:block;width:100%;height:auto}
+.figframe .cap{font-family:'Caveat',cursive;color:var(--pencil);font-size:1.1rem;text-align:center;margin-top:.3rem}
+.tape{
+  position:absolute;width:80px;height:22px;
+  background:rgba(243,198,74,.6);
+  top:-12px;left:50%;transform:translateX(-50%) rotate(-3deg);
+  box-shadow:0 1px 2px rgba(0,0,0,.08);
+}
+.tape.left{left:14%;transform:translateX(0) rotate(-6deg)}
+.tape.right{left:auto;right:14%;transform:translateX(0) rotate(4deg)}
+
+/* Layout helpers */
+.row{display:flex;gap:2rem;align-items:flex-start}
+.row.center{align-items:center}
+.col{flex:1;min-width:0}
+.grow{flex:1}
+.gap-xl{gap:3rem}
+.gap-l{gap:2.4rem}
+.gap-s{gap:1rem}
+.center-x{display:flex;justify-content:center}
+.center-y{display:flex;align-items:center}
+.fill{flex:1;display:flex;flex-direction:column;min-height:0}
+.middle{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0}
+.right{margin-left:auto}
+.spread{display:flex;justify-content:space-between;align-items:center}
+.stack{display:flex;flex-direction:column;gap:1.1rem}
+.stack.tight{gap:.55rem}
+
+/* HUD: counter and hints */
+.hud{
+  position:fixed;left:1.2vw;bottom:1.2vh;z-index:50;
+  font-family:'JetBrains Mono',monospace;font-size:.78rem;color:var(--muted);
+  display:flex;gap:1.2rem;align-items:center;
+}
+.hud .dot{display:inline-block;width:.4rem;height:.4rem;background:var(--muted);border-radius:50%;margin:0 .25rem}
+.hud .key{padding:.1rem .4rem;border:1px solid rgba(0,0,0,.2);border-radius:4px;background:rgba(0,0,0,.04)}
+
+.counter{
+  position:fixed;right:1.5vw;bottom:1.2vh;z-index:50;
+  font-family:'Caveat',cursive;font-size:1.6rem;color:var(--pencil);
+}
+.counter .now{color:var(--ink);font-weight:700;font-size:2.1rem}
+
+/* Progress bar — sketchy */
+.progress{
+  position:fixed;top:0;left:0;right:0;height:6px;z-index:60;pointer-events:none;
+}
+.progress::before{
+  content:"";position:absolute;left:0;top:2px;height:2px;background:var(--ink-soft);opacity:.15;width:100%;
+}
+.progress .fill-bar{
+  position:absolute;left:0;top:0;height:6px;
+  background:var(--accent);
+  width:0;
+  transition:width 420ms ease;
+  border-radius:0 4px 4px 0;
+}
+
+/* Speaker notes overlay */
+.notes-overlay{
+  position:fixed;left:0;right:0;bottom:0;z-index:80;
+  max-height:38vh;
+  background:rgba(20,16,10,.95);
+  color:#f4ecd8;
+  font-family:'Crimson Pro',serif;
+  font-size:1.05rem;line-height:1.45;
+  padding:1.4rem 2rem 1.6rem;
+  transform:translateY(100%);transition:transform 280ms ease;
+  border-top:2px solid var(--accent);
+  overflow:auto;
+}
+.notes-overlay.on{transform:translateY(0)}
+.notes-overlay .lab{font-family:'Caveat',cursive;font-size:1.5rem;color:var(--highlight);margin-bottom:.4rem}
+.notes-overlay .body{max-width:90ch}
+.notes-overlay .body p{margin-bottom:.6rem}
+
+aside.notes{display:none}
+
+/* ============ SLIDE-SPECIFIC ============ */
+
+/* S1 title */
+.s1{justify-content:space-between}
+.s1 .title{font-size:clamp(5.5rem,11vw,11rem)}
+.s1 .authors{font-family:'Crimson Pro',serif;font-size:clamp(1.1rem,1.5vw,1.5rem);color:var(--ink-soft);letter-spacing:.04em;margin-top:1.2rem}
+.s1 .authors b{font-weight:600;color:var(--ink)}
+.s1 .venue{font-family:'JetBrains Mono',monospace;font-size:.95rem;color:var(--muted);letter-spacing:.18em;text-transform:uppercase;margin-top:.5rem}
+.s1 .presenter{font-family:'Caveat',cursive;font-size:clamp(1.6rem,2.4vw,2.4rem);color:var(--accent);margin-top:auto}
+.s1 .where{font-family:'JetBrains Mono',monospace;font-size:.78rem;color:var(--pencil);letter-spacing:.14em;text-transform:uppercase;margin-top:.4rem}
+.s1 .hero{width:100%;max-width:1500px;margin:0 auto}
+.s1 .hero img{width:100%;height:auto;display:block}
+
+/* S2 mental model */
+.s2 .big{font-family:'Caveat',cursive;font-weight:700;font-size:clamp(4rem,8vw,9rem);line-height:.9}
+.s2 .neq{color:var(--accent);font-size:1.05em;display:inline-block;transform:translateY(-.04em)}
+.s2 .annot{font-family:'Architects Daughter',cursive;color:var(--pencil);font-size:1.2rem;line-height:1.45}
+
+/* S3 contributions */
+.s3 .three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:2.2rem;flex:1;align-content:center}
+.s3 .three .card .num{width:4.5rem;height:4.5rem;font-size:2.8rem}
+.s3 .three h3{font-size:2.8rem}
+
+/* Generic figure caption row */
+.figrow{display:grid;gap:1.6rem}
+.figrow.two{grid-template-columns:1fr 1fr}
+.figrow.three{grid-template-columns:1fr 1fr 1fr}
+
+/* Big stat block */
+.bigstat{display:flex;flex-direction:column;align-items:flex-start;gap:.2rem}
+.bigstat .num{font-family:'Caveat',cursive;font-weight:700;font-size:clamp(6rem,12vw,12rem);color:var(--accent);line-height:.8}
+.bigstat .lbl{font-family:'Caveat',cursive;font-size:1.7rem;color:var(--ink)}
+
+/* Pipeline */
+.pipeline{display:grid;grid-template-columns:repeat(6, 1fr);gap:.8rem;align-items:stretch;margin:1rem 0 1.4rem}
+.pipe-node{
+  background:#fffaf0;padding:.9rem .7rem;text-align:center;
+  position:relative;border:1.5px solid var(--ink);
+  border-radius:10px 6px 12px 8px / 8px 10px 6px 12px;
+  transform:rotate(-.2deg);
+  display:flex;flex-direction:column;justify-content:center;align-items:center;gap:.25rem;
+  min-height:5.4rem;
+}
+.pipe-node:nth-child(2n){transform:rotate(.3deg)}
+.pipe-node .lab{font-family:'Caveat',cursive;font-size:1.5rem;color:var(--ink);line-height:1}
+.pipe-node .sub{font-family:'JetBrains Mono',monospace;font-size:.65rem;color:var(--pencil);text-transform:uppercase;letter-spacing:.1em}
+.pipe-arrow{
+  position:absolute;right:-.9rem;top:50%;transform:translateY(-50%);
+  width:1.5rem;height:1.5rem;
+  background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M3 12 C 8 10, 14 11, 21 12 M 16 7 C 18 9, 20 11, 21 12 C 20 13, 18 15, 16 17' stroke='%231a1814' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>") no-repeat center/contain;
+  z-index:2;
+}
+.pipe-node:last-child .pipe-arrow{display:none}
+
+/* Stat strip */
+.stat-strip{display:flex;gap:2rem;flex-wrap:wrap}
+.stat-strip .item{display:flex;flex-direction:column}
+.stat-strip .item .n{font-family:'Caveat',cursive;font-weight:700;font-size:3.2rem;color:var(--ink);line-height:.9}
+.stat-strip .item .l{font-family:'JetBrains Mono',monospace;font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.14em;margin-top:.2rem}
+
+/* Bullet list — sketchy */
+ul.sketchy{list-style:none}
+ul.sketchy li{position:relative;padding-left:1.6rem;margin-bottom:.7rem;font-size:1.2rem;line-height:1.45;color:var(--ink-soft)}
+ul.sketchy li::before{
+  content:"";position:absolute;left:0;top:.55em;width:.9rem;height:.9rem;
+  background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M2 8 Q 5 2, 8 8 T 14 8' stroke='%23b23a2b' stroke-width='2' fill='none' stroke-linecap='round'/></svg>") no-repeat center/contain;
+}
+ul.sketchy.check li::before{
+  background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M2 9 L 7 14 L 14 3' stroke='%23b23a2b' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>") no-repeat center/contain;
+}
+ul.sketchy.x li::before{
+  background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M3 3 L 13 13 M 13 3 L 3 13' stroke='%23b23a2b' stroke-width='2.5' fill='none' stroke-linecap='round'/></svg>") no-repeat center/contain;
+}
+
+/* Two-col layout pattern */
+.split{display:grid;grid-template-columns:1.05fr 1fr;gap:2.4rem;flex:1}
+.split.flip{grid-template-columns:1fr 1.05fr}
+.split .col{display:flex;flex-direction:column;justify-content:center}
+
+/* Inline label tag */
+.tag{
+  display:inline-block;font-family:'JetBrains Mono',monospace;font-size:.7rem;
+  letter-spacing:.16em;text-transform:uppercase;color:var(--accent);
+  border:1.5px solid var(--accent);border-radius:4px;padding:.18rem .55rem;
+  background:rgba(178,58,43,.06);
+  transform:rotate(-1deg);
+}
+
+/* Slide header (small kicker + title) */
+.slide-head{margin-bottom:1.4rem}
+.slide-head .kicker{margin-bottom:.25rem}
+
+/* Small footnote */
+.fn{font-family:'JetBrains Mono',monospace;font-size:.72rem;color:var(--muted);letter-spacing:.1em}
+
+/* Q&A slide */
+.s16{justify-content:center;align-items:center;text-align:center}
+.s16 .title{font-size:clamp(8rem,18vw,18rem)}
+.s16 .ask{font-family:'Architects Daughter',cursive;color:var(--pencil);font-size:1.2rem;margin-top:2rem;letter-spacing:.08em}
+
+@media (max-width: 1100px){
+  .s3 .three{grid-template-columns:1fr;gap:1rem}
+  .split{grid-template-columns:1fr}
+  .figrow.two,.figrow.three{grid-template-columns:1fr}
+  .pipeline{grid-template-columns:repeat(3,1fr)}
+}
+</style>
+</head>
+<body>
+
+<div class="progress"><div class="fill-bar" id="progBar"></div></div>
+
+<main class="deck" id="deck">
+
+  <!-- =================== SLIDE 1 — TITLE =================== -->
+  <section class="slide s1" data-i="1">
+    <div>
+      <div class="kicker">SIGGRAPH&nbsp;2012 · ACM TOG 31(4) · Paper presentation</div>
+      <h1 class="title" style="margin-top:1.2rem">
+        How Do Humans <br><span class="scribble">Sketch</span> Objects?
+      </h1>
+      <div class="authors">
+        <b>Mathias Eitz</b><sup>1</sup> &nbsp;·&nbsp; <b>James Hays</b><sup>2</sup> &nbsp;·&nbsp; <b>Marc Alexa</b><sup>1</sup>
+        <span class="fn" style="display:block;margin-top:.2rem"><sup>1</sup> TU Berlin · <sup>2</sup> Brown University</span>
+      </div>
+    </div>
+
+    <div class="hero" style="margin:1.4rem auto 1.2rem">
+      <img src="slides_fig/fig01_hero.png" alt="Sketch hero strip from Figure 1 of the paper">
+    </div>
+
+    <div class="spread" style="margin-top:auto">
+      <div>
+        <div class="presenter">Presented by <strong style="font-weight:700">Murat Bayraktar</strong></div>
+        <div class="where">Graduate Seminar · METU · 2026-05-13</div>
+      </div>
+      <div class="handwritten" style="color:var(--pencil);font-size:1.05rem;text-align:right;line-height:1.4">
+        a study, a dataset,<br>and a small system that<br><em>tries to read what we draw.</em>
+      </div>
+    </div>
+
+    <aside class="notes">
+      <p><strong>Welcome.</strong> Today's paper is "How Do Humans Sketch Objects?" by Eitz, Hays and Alexa, published at SIGGRAPH 2012 — at the time the first large-scale study of how non-experts sketch everyday objects.</p>
+      <p>I'll spend about 20 minutes on it. Three things to track: the dataset they built, what they learned about human sketch recognition, and the simple computer-vision system they trained on top of it. We'll leave time for questions at the end.</p>
+    </aside>
+  </section>
+
+  <!-- =================== SLIDE 2 — MENTAL MODEL =================== -->
+  <section class="slide s2" data-i="2">
+    <div class="slide-head">
+      <div class="kicker">The one idea everything else hangs on</div>
+    </div>
+
+    <div class="middle">
+      <div class="big">Sketches <span class="neq">≠</span> photographs.</div>
+      <div class="big accent-c" style="font-size:.55em;margin-top:1.2rem">They are a shared, iconic <em class="ink" style="color:var(--ink)">vocabulary</em>.</div>
+
+      <div class="row gap-l" style="margin-top:3rem">
+        <div class="col">
+          <p class="body-text">
+            A "rabbit" sketch isn't a low-resolution rabbit photo. It's
+            <em class="ink">stick-figure-with-exaggerated-ears</em> — a symbol that
+            virtually every human draws the same way.
+          </p>
+          <p class="body-text" style="margin-top:1rem">
+            Geometry is wrong. Proportions are wrong. The image is impoverished.
+            And yet we read each other's sketches effortlessly.
+          </p>
+        </div>
+        <div class="col" style="max-width:46%">
+          <div class="sketchbox tilt-r">
+            <div class="handwritten" style="color:var(--pencil);font-size:.95rem;line-height:1.4;margin-bottom:.4rem">
+              ⟶ implication
+            </div>
+            <p class="pull" style="margin-top:.2rem">
+              You can&rsquo;t recognize sketches by training a model on
+              <strong class="ink">photos</strong>. You need real
+              <strong class="ink">sketches</strong>.
+            </p>
+            <p class="handwritten" style="margin-top:.8rem;color:var(--accent);font-size:1.1rem">
+              ↳ and in 2012, no such dataset existed.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="notes">
+      <p>This single observation is the one load-bearing idea behind the entire paper. Sketches are not "bad photos" — they're a shared symbolic vocabulary. Stick-figure people, smiling suns, pronounced rabbit ears.</p>
+      <p>Why does that matter? Because the whole prior literature on sketch-based retrieval assumed sketches looked roughly like photos in some feature space. They don't. So if you want a computer to recognize a sketched octopus, you have to train it on sketched octopuses — not on photographs. And in 2012, that dataset simply didn't exist. So step one of the paper is to build it.</p>
+    </aside>
+  </section>
+
+  <!-- =================== SLIDE 3 — THREE CONTRIBUTIONS =================== -->
+  <section class="slide s3" data-i="3">
+    <div class="slide-head">
+      <div class="kicker">Roadmap</div>
+      <h2 class="heading">Three things, in one paper.</h2>
+    </div>
+
+    <div class="three">
+      <div class="card">
+        <div class="num">1</div>
+        <div class="text">
+          <h3>A dataset</h3>
+          <p><strong class="ink">20,000 sketches</strong> across <strong class="ink">250 categories</strong>, crowd-sourced on Mechanical Turk. The first of its kind.</p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="num alt">2</div>
+        <div class="text">
+          <h3>A human baseline</h3>
+          <p>How well do <em>people</em> recognize each other&rsquo;s sketches across 250 categories? <strong class="ink">73%.</strong></p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="num alt2">3</div>
+        <div class="text">
+          <h3>A computer that reads sketches</h3>
+          <p>Off-the-shelf bag-of-features + multi-class SVM. <strong class="ink">56%</strong> on 250-way classification. Chance: <em>0.4%</em>.</p>
+        </div>
+      </div>
+    </div>
+
+    <p class="body-text" style="margin-top:1.6rem;color:var(--pencil);font-style:italic">
+      Plus three applications that fall out for free: interactive recognition, semantic image search, and — fun finale — recognizing Picasso&rsquo;s sketches and Lascaux cave paintings.
+    </p>
+
+    <aside class="notes">
+      <p>Three contributions that reinforce each other: a dataset, a measurement of how good humans are, and a computational model compared against that human baseline.</p>
+      <p>The headline numbers — 73% for humans, 56% for the computer, 0.4% chance — frame everything. Keep them in your head; we'll come back to them.</p>
+    </aside>
+  </section>
+
+  <!-- =================== SLIDE 4 — BUILDING THE DATASET =================== -->
+  <section class="slide" data-i="4">
+    <div class="slide-head">
+      <span class="tag">§3 &nbsp;the dataset</span>
+      <h2 class="heading" style="margin-top:.6rem">20,000 sketches from 1,350 strangers.</h2>
+    </div>
+
+    <div class="split">
+      <div class="col stack">
+        <p class="body-text">
+          <strong class="ink">Step 1 — pick 250 categories.</strong>
+          Seed from LabelMe&rsquo;s top-1000 labels, Princeton Shape Benchmark, Caltech-256.
+          Three rules:
+        </p>
+        <ul class="sketchy">
+          <li><strong class="ink">Exhaustive</strong> — broad coverage of everyday objects</li>
+          <li><strong class="ink">Recognizable</strong> from shape alone (no context needed)</li>
+          <li><strong class="ink">Specific</strong> — not "animal" or "instrument"</li>
+        </ul>
+
+        <p class="body-text" style="margin-top:.8rem">
+          <strong class="ink">Step 2 — crowd-source on Mechanical Turk.</strong>
+          22,500 HITs. One sketch per worker per category. Simple instructions, visual do&rsquo;s-and-don&rsquo;ts:
+        </p>
+
+        <div class="stat-strip" style="margin-top:.5rem">
+          <div class="item"><span class="n">1,350</span><span class="l">workers</span></div>
+          <div class="item"><span class="n">741</span><span class="l">person-hours</span></div>
+          <div class="item"><span class="n">86s</span><span class="l">median per sketch</span></div>
+          <div class="item"><span class="n">13</span><span class="l">strokes / sketch</span></div>
+          <div class="item"><span class="n">6.3%</span><span class="l">removed in cleanup</span></div>
+        </div>
+
+        <p class="body-text" style="margin-top:.4rem">
+          Truncated to exactly <strong class="ink">80 sketches × 250 categories = 20,000</strong>.
+        </p>
+      </div>
+
+      <div class="col center-y" style="justify-content:center">
+        <div class="figframe tilt-r" style="max-width:520px;margin:0 auto">
+          <span class="tape"></span>
+          <img src="slides_fig/fig02_donts.png" alt="Figure 2: do and don't sketching examples shown to Mechanical Turk workers">
+          <div class="cap">Fig. 2 — what workers were shown.</div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="notes">
+      <p>The dataset is the foundation. Three rules for picking categories: exhaustive (broad coverage), recognizable (you can tell it's a giraffe from shape alone, without a savannah behind it), and specific (no generic super-categories like "animal").</p>
+      <p>They ran 22,500 HITs on Mechanical Turk and limited each worker to one sketch per category so the dataset would have diverse drawing styles. Average time was 86 seconds. They manually cleaned the data — about 6 percent removed, then truncated to exactly 80 per category so classes are balanced. The "do/don't" panel on the right is what workers saw: no context, no text labels, no large black areas.</p>
+    </aside>
+  </section>
+
+  <!-- =================== SLIDE 5 — COARSE TO FINE =================== -->
+  <section class="slide" data-i="5">
+    <div class="slide-head">
+      <span class="tag">§3.2 &nbsp;a quiet finding</span>
+      <h2 class="heading" style="margin-top:.6rem">Humans draw <span class="scribble">coarse-to-fine</span>.</h2>
+    </div>
+
+    <div class="split" style="align-items:center">
+      <div class="col">
+        <p class="body-text">
+          They logged stroke order and stroke length for every one of the 351,060 strokes in the dataset.
+        </p>
+        <p class="body-text" style="margin-top:.8rem">
+          The first few strokes are <strong class="ink">significantly longer</strong> than the rest. People start by outlining the overall shape, then fill in detail with shorter strokes.
+        </p>
+        <div class="sketchbox" style="margin-top:1.4rem">
+          <p class="pull">
+            A simple observation — but a hint that there is real, exploitable
+            <em class="ink">structure</em> in how people sketch.
+          </p>
+          <div class="handwritten" style="margin-top:.5rem;color:var(--pencil)">
+            (We&rsquo;ll see at the end that the paper doesn&rsquo;t actually use this signal — open future work.)
+          </div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="figframe">
+          <span class="tape left"></span><span class="tape right"></span>
+          <img src="slides_fig/fig03_strokelen.png" alt="Figure 3: stroke length plotted over normalized drawing time, showing it decreases sharply">
+          <div class="cap">Fig. 3 — stroke length vs. normalized drawing time.</div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="notes">
+      <p>A small but lovely empirical finding: when you average 351,000 strokes across 20,000 sketches, the first ones are obviously longer. People draw the outline first, then the details. It hints that there's exploitable structure in <em>how</em> people sketch — stroke order, stroke length, drawing time — that future work might use.</p>
+      <p>This paper doesn't actually use it. The features they design are bitmap-based, so all of this temporal information is thrown away. They flag it as future work.</p>
+    </aside>
+  </section>
+
+  <!-- =================== SLIDE 6 — HUMAN STUDY =================== -->
+  <section class="slide" data-i="6">
+    <div class="slide-head">
+      <span class="tag">§4 &nbsp;the human baseline</span>
+      <h2 class="heading" style="margin-top:.6rem">Can humans even recognize sketches?</h2>
+    </div>
+
+    <div class="split">
+      <div class="col">
+        <div class="bigstat"><span class="num">73<span style="font-size:.5em">%</span></span><span class="lbl">average human recognition</span></div>
+
+        <ul class="sketchy" style="margin-top:1.8rem">
+          <li>5,000 HITs &middot; each worker classifies <strong class="ink">4 random sketches</strong></li>
+          <li>Choose from a 6 → 27 → <strong class="ink">250</strong> category hierarchy</li>
+          <li>One human classification per sketch &middot; 20,000 total</li>
+          <li>No real learning effect — experienced workers only hit <strong class="ink">73.9%</strong></li>
+        </ul>
+
+        <p class="body-text" style="margin-top:1.4rem;color:var(--pencil)">
+          <em>This is the ceiling we'll compare the computer against later.</em>
+        </p>
+      </div>
+      <div class="col center-y">
+        <div class="figframe tilt-r">
+          <img src="slides_fig/fig04_workeracc.png" alt="Figure 4: per-worker accuracy vs. number of sketches classified">
+          <div class="cap">Fig. 4 — accuracy per worker (green) and overall (blue).</div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="notes">
+      <p>The human study. 5,000 HITs, each worker classifies four sketches by walking down a three-level hierarchy: pick one of six top categories, then one of 27 mid categories, then one of the 250 leaves. The result is one human label per sketch.</p>
+      <p>The headline number is 73.1%. The right-hand scatter shows that this isn't a "people who do more become much better" effect — overall accuracy stays flat around 73 even as you require workers to have done many sketches. That tells us 73% is roughly what people can do at this task without serious training.</p>
+      <p>Important framing: this is the ceiling we'll compare the computer against. Spoiler — the computer doesn't beat it, but the gap is smaller than the headline suggests, and we'll see why.</p>
+    </aside>
+  </section>
+
+  <!-- =================== SLIDE 7 — EASIEST vs HARDEST =================== -->
+  <section class="slide" data-i="7">
+    <div class="slide-head">
+      <span class="tag">§4.2 &nbsp;easy and hard categories</span>
+      <h2 class="heading" style="margin-top:.6rem">100% for t-shirts. <span class="accent-c">2.5%</span> for seagulls.</h2>
+    </div>
+
+    <div class="figrow two" style="flex:1;align-items:start">
+      <div>
+        <div class="handwritten" style="margin-bottom:.5rem;color:var(--accent);font-size:1.3rem">⟶ easiest 18</div>
+        <div class="figframe tilt-l">
+          <img src="slides_fig/fig05_easiest.png" alt="Figure 5: 18 easiest categories with recognition percentages">
+        </div>
+        <p class="body-text" style="margin-top:.6rem;font-size:1.05rem">
+          Silhouette-defined objects with <em class="ink">universal iconic forms</em>: t-shirt, snake, comb, flower, glasses…
+        </p>
+      </div>
+      <div>
+        <div class="handwritten" style="margin-bottom:.5rem;color:var(--accent);font-size:1.3rem">⟶ hardest 6 + confusions</div>
+        <div class="figframe tilt-r">
+          <img src="slides_fig/fig06_hardest.png" alt="Figure 6: 6 hardest categories with confusion rows below">
+        </div>
+        <p class="body-text" style="margin-top:.6rem;font-size:1.05rem">
+          Failures are mostly <strong class="ink">semantic confusions</strong> — panda↔bear, tire↔donut. Humans settle for "close enough" rather than scrolling to find the right leaf.
+        </p>
+      </div>
+    </div>
+
+    <aside class="notes">
+      <p>Look at the two grids. On the left: the easiest 18 categories — all near-perfect. T-shirts hit 100%. Notice the pattern: simple, silhouette-defined objects with iconic forms everyone shares.</p>
+      <p>On the right: the six hardest. Seagull at 2.5%. But look at the rows below each "actual" category — those are the categories people <em>actually</em> picked. People who saw a seagull labeled it "flying bird" or "standing bird" 47% and 24% of the time. These aren't really errors in recognition — they're errors in taxonomy navigation. The human gives up looking for "seagull" once they find "bird" that's close enough.</p>
+      <p>Hold this thought. When we get to humans vs. computer later, it explains why for a few categories the computer actually wins.</p>
+    </aside>
+  </section>
+
+  <!-- =================== SLIDE 8 — PIPELINE OVERVIEW =================== -->
+  <section class="slide" data-i="8">
+    <div class="slide-head">
+      <span class="tag">§5 &nbsp;sketch → number</span>
+      <h2 class="heading" style="margin-top:.6rem">How do we turn a drawing into something a classifier can read?</h2>
+    </div>
+
+    <p class="body-text" style="margin-bottom:1.2rem">
+      Raw pixels are too brittle — shift a sketch by 10px and the pixel distance explodes. We want a representation that is <em class="ink">scale- and translation-invariant</em>, <em class="ink">discriminative</em>, and <em class="ink">compact</em>. The recipe is borrowed from object-recognition computer vision:
+    </p>
+
+    <div class="pipeline">
+      <div class="pipe-node">
+        <span class="lab">sketch</span>
+        <span class="sub">256 × 256 bitmap</span>
+        <span class="pipe-arrow"></span>
+      </div>
+      <div class="pipe-node">
+        <span class="lab">gradients</span>
+        <span class="sub">4 orientation bins</span>
+        <span class="pipe-arrow"></span>
+      </div>
+      <div class="pipe-node">
+        <span class="lab">local patches</span>
+        <span class="sub">784 × 64-D</span>
+        <span class="pipe-arrow"></span>
+      </div>
+      <div class="pipe-node">
+        <span class="lab">visual words</span>
+        <span class="sub">k-means · 500 centers</span>
+        <span class="pipe-arrow"></span>
+      </div>
+      <div class="pipe-node">
+        <span class="lab">histogram</span>
+        <span class="sub">500-D vector · h</span>
+        <span class="pipe-arrow"></span>
+      </div>
+      <div class="pipe-node">
+        <span class="lab">classifier</span>
+        <span class="sub">k-NN / SVM</span>
+      </div>
+    </div>
+
+    <div class="sketchbox" style="margin-top:.4rem">
+      <p class="pull" style="font-size:1.25rem">
+        Every sketch ends up as <strong class="ink">one 500-dimensional vector</strong>.
+        That single vector is what all the downstream machinery operates on.
+      </p>
+    </div>
+
+    <aside class="notes">
+      <p>This is the section-5 pipeline at a glance. The whole point is to go from "a 256×256 image of pencil strokes" to "a single fixed-length vector you can throw at a classifier."</p>
+      <p>The pipeline is standard computer vision from the 2000s: gradients, local patches, visual vocabulary, histogram, classifier. What's new isn't the recipe — it's that they retuned it for sketches (bigger patches, orientations only) and they had a sketch dataset to train it on.</p>
+      <p>The big idea to leave with: every sketch ends up as one 500-D vector. Everything downstream — clustering, t-SNE, k-NN, SVM — just operates on that vector.</p>
+    </aside>
+  </section>
+
+  <!-- =================== SLIDE 9 — LOCAL FEATURES + VOCAB =================== -->
+  <section class="slide" data-i="9">
+    <div class="slide-head">
+      <span class="tag">§5.1 – 5.3 &nbsp;the moving parts</span>
+      <h2 class="heading" style="margin-top:.6rem">Local features &nbsp;<span style="color:var(--pencil);font-size:.55em">+</span>&nbsp; a visual <span class="scribble">vocabulary</span>.</h2>
+    </div>
+
+    <div class="split">
+      <div class="col stack">
+        <div>
+          <div class="subhead">① Local features</div>
+          <p class="body-text" style="margin-top:.4rem">
+            Normalize the sketch to 256×256. At each pixel ask:
+            <em class="ink">"is there a line here, and roughly in which of 4 directions?"</em>
+          </p>
+          <p class="body-text" style="margin-top:.5rem">
+            Slide a <strong class="ink">28×28 grid of patches</strong> (each patch is 12.5% of the image — larger than for photos, because sketches are mostly empty). Each patch becomes a 64-D descriptor: 4×4 spatial bins × 4 orientations. Close cousin of SIFT, orientations only.
+          </p>
+          <p class="body-text" style="margin-top:.5rem;color:var(--pencil);font-style:italic">
+            Result: 784 little "what-kind-of-line-where" vectors per sketch — a <strong class="ink" style="font-style:normal">bag of features</strong>.
+          </p>
+        </div>
+      </div>
+
+      <div class="col stack">
+        <div>
+          <div class="subhead">② A visual vocabulary</div>
+          <p class="body-text" style="margin-top:.4rem">
+            Take <strong class="ink">1,000,000 random patches</strong> from across all 20K sketches. Run k-means → <strong class="ink">500 cluster centers</strong>. Call them <em>visual words</em> — an alphabet of recurring stroke patches.
+          </p>
+          <p class="body-text" style="margin-top:.5rem">
+            For each new sketch&rsquo;s 784 patches, softly assign each to its nearest visual words (kernel-codebook). Count them up → a single <strong class="ink">500-bin histogram h</strong>.
+          </p>
+          <p class="body-text" style="margin-top:.5rem;color:var(--pencil);font-style:italic">
+            <strong class="ink" style="font-style:normal">h</strong> is the sketch&rsquo;s signature. Two sketches that share many visual words look similar.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:1rem;align-items:center;gap:1.5rem">
+      <div class="figframe" style="max-width:320px;flex:0 0 auto;transform:rotate(-1deg)">
+        <img src="slides_fig/fig07_hist.png" alt="Figure 7: 1D illustration of fast histogram construction by convolution with a tent function">
+        <div class="cap">Fig. 7 — speedup: histogram-via-convolution.</div>
+      </div>
+      <div class="handwritten" style="color:var(--pencil);font-size:1.05rem;max-width:42ch;line-height:1.5">
+        Engineering aside: 784 overlapping patches per sketch is slow.
+        They speed it up by computing the per-bin contribution as a
+        <em>convolution</em> with a tent function — same answer, much cheaper.
+      </div>
+    </div>
+
+    <aside class="notes">
+      <p>Two moving parts, intuition only — no math.</p>
+      <p>First, <em>local features</em>. Take the sketch, ask at every pixel "is there a stroke here, going roughly in which of four directions?" Then chunk it into a grid of 28×28 patches and summarize each patch as a 64-dimensional vector that says "this patch has this much horizontal line, this much vertical, this much diagonal." Each sketch becomes a "bag" of 784 such vectors.</p>
+      <p>Second, the <em>visual vocabulary</em>. You don't keep all 784 raw vectors — you build an alphabet of recurring stroke patterns by running k-means on a million sample patches. That gives you 500 prototype patches, the "visual words." For each new sketch, you ask: which words does each of its 784 patches resemble? Then count up the matches into a single 500-bin histogram.</p>
+      <p>That histogram is the sketch's fingerprint. Two sketches that share lots of visual words look similar to the system.</p>
+      <p>If you want a one-line takeaway: this is the SIFT-bag-of-words pipeline that was state of the art in object recognition before deep learning, retuned for sketches with bigger patches because sketches have so much white space.</p>
+    </aside>
+  </section>
+
+  <!-- =================== SLIDE 10 — UNSUPERVISED EXPLORATION =================== -->
+  <section class="slide" data-i="10">
+    <div class="slide-head">
+      <span class="tag">§6 &nbsp;does the feature space mean anything?</span>
+      <h2 class="heading" style="margin-top:.6rem">Asking the data, not the labels.</h2>
+    </div>
+
+    <div class="split">
+      <div class="col">
+        <p class="body-text">
+          Before training any classifier, they checked whether sketches that should be similar <em class="ink">actually look similar in the 500-D space</em>.
+        </p>
+        <ul class="sketchy" style="margin-top:.7rem">
+          <li>Mean-shift cluster each category independently. <strong class="ink">~1.39 clusters</strong> per category on average — most categories are self-consistent.</li>
+          <li>Some categories split into <strong class="ink">2 iconic forms</strong> (flying-bird-from-side vs. from-below; old-school radio vs. boombox).</li>
+          <li>The descriptor closest to a cluster's centroid is a natural <em class="ink">"iconic representative"</em>.</li>
+        </ul>
+        <div class="figframe" style="margin-top:1rem;max-width:560px">
+          <img src="slides_fig/fig08_iconic.png" alt="Figure 8: automatically computed representative sketches for various categories">
+          <div class="cap">Fig. 8 — automatic representatives. Bottom row: categories with two iconic forms.</div>
+        </div>
+      </div>
+      <div class="col">
+        <p class="body-text">
+          Then they applied <strong class="ink">t-SNE</strong> within each category to lay the 500-D vectors out in 2-D. The result is a window into how a category&rsquo;s drawing styles smoothly interpolate.
+        </p>
+        <div class="figframe tilt-r" style="margin-top:.6rem">
+          <img src="slides_fig/fig09_tsne.png" alt="Figure 9: t-SNE layouts of sketches within categories (fish, flower, watch, sheep, bus)">
+          <div class="cap">Fig. 9 — t-SNE within categories: fish, flower, wristwatch, sheep, bus.</div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="notes">
+      <p>Before training a classifier, sanity check: does the 500-D feature space actually preserve the visual structure of the categories?</p>
+      <p>Two tests. First, run mean-shift clustering on each category in isolation. Average comes out to 1.39 clusters per category — so most categories are self-consistent (one iconic form), but a few have two distinct ways people draw them. A flying bird from the side and from below are visually very different.</p>
+      <p>Second, take all the sketches in one category and run t-SNE to lay them out in 2-D. Figure 9 is just gorgeous — you can see a continuous family of fish, of flowers, of watches. The space is doing real work.</p>
+      <p>Side benefit: the sketch closest to each cluster centroid is an "iconic representative" you can use to summarize a category — like the auto-picked motorbike, present, hot-dog in Figure 8.</p>
+    </aside>
+  </section>
+
+  <!-- =================== SLIDE 11 — COMPUTATIONAL RECOGNITION =================== -->
+  <section class="slide" data-i="11">
+    <div class="slide-head">
+      <span class="tag">§7 &nbsp;teach the computer</span>
+      <h2 class="heading" style="margin-top:.6rem">Two classifiers — a baseline and a winner.</h2>
+    </div>
+
+    <div class="split">
+      <div class="col stack">
+        <div class="sketchbox thin">
+          <div class="subhead" style="color:var(--ink)">k-Nearest Neighbours</div>
+          <p class="body-text" style="margin-top:.4rem">
+            For a new sketch, find its <em class="ink">k</em> closest histograms in the training set. Take a majority vote. <em class="ink">No training.</em>
+          </p>
+        </div>
+        <div class="sketchbox thin tilt-r">
+          <div class="subhead" style="color:var(--ink)">Multi-class SVM &nbsp;<span style="font-size:.6em;color:var(--accent)">(winner)</span></div>
+          <p class="body-text" style="margin-top:.4rem">
+            Train <strong class="ink">250 binary classifiers</strong>, one per category — "is this a teapot vs. anything else?". Each draws a curved boundary in histogram space (Gaussian kernel). To classify, run all 250; pick the strongest score.
+          </p>
+          <p class="handwritten" style="margin-top:.6rem;color:var(--pencil);font-size:1.05rem">
+            Picture: for each category, the SVM wraps a soft balloon around its sketch blobs. Anything inside ⇒ "it&rsquo;s probably a teapot."
+          </p>
+        </div>
+      </div>
+
+      <div class="col center-y">
+        <div class="figframe">
+          <img src="slides_fig/fig10_trainsize.png" alt="Figure 10: classification accuracy vs. training set size for 4 model variants">
+          <div class="cap">Fig. 10 — accuracy keeps climbing with more data.</div>
+        </div>
+        <div class="row gap-s" style="margin-top:1rem;justify-content:center">
+          <div class="bigstat"><span class="num" style="font-size:5rem">56<span style="font-size:.5em">%</span></span><span class="lbl" style="font-size:1.1rem">SVM + soft codebook</span></div>
+          <div class="bigstat" style="margin-left:1.4rem"><span class="num" style="font-size:5rem;color:var(--pencil)">0.4<span style="font-size:.5em">%</span></span><span class="lbl" style="font-size:1.1rem">chance</span></div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="notes">
+      <p>Two off-the-shelf classifiers. k-NN is the lazy baseline: take a new sketch's histogram, find its k nearest neighbours in the training set, vote. No training needed.</p>
+      <p>SVM is the winner. The intuition you want, without any of the math: for each of the 250 categories, train a single binary classifier that learns to separate "teapot" sketches from all other sketches. With the Gaussian kernel they use, this boundary can be curved — picture the SVM wrapping a soft balloon around the teapot blobs in 500-D histogram space. To classify a new sketch, you run all 250 balloons in parallel and pick the one that scores highest.</p>
+      <p>The accuracy curve on the right is climbing past 56% at the full dataset and clearly hasn't plateaued — more data would help. The number to remember: 56% on a 250-way classification where chance is 0.4%. That's a 140× lift over random guessing.</p>
+    </aside>
+  </section>
+
+  <!-- =================== SLIDE 12 — HUMANS vs COMPUTER =================== -->
+  <section class="slide" data-i="12">
+    <div class="slide-head">
+      <span class="tag">human ceiling vs machine</span>
+      <h2 class="heading" style="margin-top:.6rem">73% vs. 56% — but it&rsquo;s subtler than the headline.</h2>
+    </div>
+
+    <div class="split flip">
+      <div class="col center-y">
+        <div class="figframe">
+          <img src="slides_fig/fig11_confusion.png" alt="Figure 11: difference between human and computational confusion for selected hard categories">
+          <div class="cap">Fig. 11 — red = humans better · blue = computer better.</div>
+        </div>
+      </div>
+      <div class="col stack">
+        <div class="row gap-s">
+          <div class="bigstat"><span class="num" style="font-size:6rem">73<span style="font-size:.5em">%</span></span><span class="lbl">humans</span></div>
+          <div class="bigstat" style="margin-left:1.6rem"><span class="num" style="font-size:6rem;color:var(--accent-2)">56<span style="font-size:.5em">%</span></span><span class="lbl">computer</span></div>
+        </div>
+
+        <p class="body-text" style="margin-top:1.4rem">
+          On the diagonal, humans dominate. But look at the off-diagonal blue:
+          for <strong class="ink">armchair</strong> and <strong class="ink">suv</strong> the computer actually <em class="ink">beats</em> humans.
+        </p>
+        <p class="body-text">
+          Why? Humans <em>have</em> seen the right category — they just settle for a close-enough one (panda ⟶ "bear"). The computer doesn&rsquo;t get bored scrolling the taxonomy.
+        </p>
+        <div class="sketchbox" style="margin-top:.4rem">
+          <p class="pull">
+            So 73% is a <strong class="ink" style="font-style:normal">lower bound</strong> on the human ceiling.
+            The real gap is real — but narrower than the headline.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <aside class="notes">
+      <p>Headline: humans 73, computer 56. But the confusion matrix on the left has both colors. Red entries mean humans confuse less than the computer; blue means the computer confuses less than humans.</p>
+      <p>Look for the off-diagonal blue. For "armchair" and "suv," the computer actually beats humans. Why? Recall slide 7 — humans give up scrolling the taxonomy and settle for "chair" or "pickup truck." The computer doesn't have that problem; it just runs all 250 classifiers and picks the strongest.</p>
+      <p>So the honest reading is: 73% is a lower bound on what humans can do, because the study didn't really incentivize getting the exact right category. The gap to the computer is real, but narrower than the headline number suggests.</p>
+    </aside>
+  </section>
+
+  <!-- =================== SLIDE 13 — APPLICATIONS =================== -->
+  <section class="slide" data-i="13">
+    <div class="slide-head">
+      <span class="tag">§8 &nbsp;applications</span>
+      <h2 class="heading" style="margin-top:.6rem">Three things you can build for free.</h2>
+    </div>
+
+    <div class="figrow three" style="flex:1;align-items:start">
+      <div>
+        <div class="handwritten" style="color:var(--accent);font-size:1.3rem;margin-bottom:.4rem">① interactive recognition</div>
+        <div class="figframe">
+          <img src="slides_fig/fig12a_interactive.png" alt="Interactive recognition: bowl becomes teacup when a handle is added; apple becomes pumpkin">
+        </div>
+        <p class="body-text" style="margin-top:.6rem;font-size:1.05rem">
+          ~100ms per stroke. Draw a bowl, add a handle — it reclassifies as a teacup.
+        </p>
+      </div>
+      <div>
+        <div class="handwritten" style="color:var(--accent);font-size:1.3rem;margin-bottom:.4rem">② semantic image search</div>
+        <div class="figframe tilt-r">
+          <img src="slides_fig/fig12b_search.png" alt="Semantic search: a sketch of a bicycle returns real photos of bicycles">
+        </div>
+        <p class="body-text" style="margin-top:.6rem;font-size:1.05rem">
+          Classify first, <em class="ink">then</em> keyword-search Google. Works where geometric matching fails.
+        </p>
+      </div>
+      <div>
+        <div class="handwritten" style="color:var(--accent);font-size:1.3rem;margin-bottom:.4rem">③ Picasso &amp; Lascaux</div>
+        <div class="figframe tilt-l">
+          <img src="slides_fig/fig12c_artistic.png" alt="Recognition of Picasso animal sketches and Lascaux cave paintings">
+        </div>
+        <p class="body-text" style="margin-top:.6rem;font-size:1.05rem">
+          Trained only on AMT sketches, the model correctly tags Picasso&rsquo;s dove and camel, and a Lascaux horse.
+        </p>
+      </div>
+    </div>
+
+    <aside class="notes">
+      <p>Three things that fall out of having a working sketch classifier.</p>
+      <p>First, real-time interactive recognition. The whole pipeline runs in about 100 milliseconds, so as the user draws, the predictions update. You can demo it by drawing a bowl, then adding a handle, and watching the prediction flip to "teacup." That's the moment audiences usually go "oh."</p>
+      <p>Second, semantic sketch-based image search. Old sketch-based retrieval matched your sketch against image edges directly — which fails because human sketches don't look like photo edges. The trick here: classify the sketch first, then run a normal keyword search on the predicted category. Way better.</p>
+      <p>Third, the fun one: the model — trained only on Mechanical Turk sketches — correctly classifies Picasso's animal sketches and a traced Lascaux cave painting. Suggests the visual vocabulary captures something cross-cultural, not just AMT-style.</p>
+    </aside>
+  </section>
+
+  <!-- =================== SLIDE 14 — LIMITATIONS =================== -->
+  <section class="slide" data-i="14">
+    <div class="slide-head">
+      <span class="tag">§9 &nbsp;what this model can&rsquo;t do</span>
+      <h2 class="heading" style="margin-top:.6rem">Honest about the gaps.</h2>
+    </div>
+
+    <div class="split">
+      <div class="col">
+        <ul class="sketchy x">
+          <li><strong class="ink">No spatial layout.</strong> Bag-of-features throws away <em>where</em> the strokes are. They tried spatial pyramids — no real improvement.</li>
+          <li><strong class="ink">No temporal info.</strong> Stroke order is shown to be remarkably consistent (Fig. 13), but the bitmap representation ignores it.</li>
+          <li><strong class="ink">Bitmap-based.</strong> No generative model — the system can&rsquo;t draw, only judge.</li>
+          <li><strong class="ink">73% is a lower bound on humans</strong> — workers weren&rsquo;t incentivized to find the exact right leaf.</li>
+        </ul>
+        <p class="body-text" style="margin-top:1.2rem;color:var(--pencil);font-style:italic">
+          Each of these became its own follow-up paper in the years after.
+        </p>
+      </div>
+
+      <div class="col">
+        <div class="handwritten" style="color:var(--accent);font-size:1.35rem;margin-bottom:.4rem">⟶ stroke order is real signal</div>
+        <div class="figframe tilt-r">
+          <img src="slides_fig/fig13_temporal.png" alt="Figure 13: averaged temporal order of strokes color-coded blue (start) to red (end)">
+          <div class="cap">Fig. 13 — averaged stroke order: blue = start, red = end.</div>
+        </div>
+        <p class="body-text" style="margin-top:.6rem">
+          The colors line up category-by-category. The signal is sitting right there, unused.
+        </p>
+      </div>
+    </div>
+
+    <aside class="notes">
+      <p>Four honest gaps.</p>
+      <p>One: bag-of-features by construction discards <em>where</em> the strokes sit. A face on top of a body and a face on a wall would produce the same histogram. They tried spatial pyramids — barely helped. Real spatial reasoning for sketches is open.</p>
+      <p>Two: stroke order is consistent across people. Figure 13 shows that when you average the drawing order across all sketches in a category, you get coherent patterns — blue at the start, red at the end. The signal is there, the model just doesn't use it.</p>
+      <p>Three: the representation is bitmap-based. You can judge a sketch, but you can't generate one. So sketch synthesis remained open for them.</p>
+      <p>Four: the 73% human number is a lower bound. Workers were paid to be fast, not exhaustive.</p>
+      <p>Each of these limitations became its own follow-up paper over the next decade.</p>
+    </aside>
+  </section>
+
+  <!-- =================== SLIDE 15 — IMPACT & CLOSE =================== -->
+  <section class="slide" data-i="15">
+    <div class="slide-head">
+      <span class="tag">§10 &nbsp;why this paper matters</span>
+      <h2 class="heading" style="margin-top:.6rem">What it unlocked.</h2>
+    </div>
+
+    <div class="split">
+      <div class="col stack">
+        <p class="body-text">
+          The released dataset — known today as the
+          <strong class="ink">TU-Berlin Sketches</strong> dataset — became the benchmark for nearly every sketch paper that followed:
+        </p>
+        <ul class="sketchy check">
+          <li><strong class="ink">Sketch-a-Net</strong> (2015) — first CNN to beat humans on this same benchmark</li>
+          <li><strong class="ink">Deep sketch hashing</strong> — millions-of-images sketch retrieval</li>
+          <li><strong class="ink">Sketch-to-image</strong> generation pipelines</li>
+          <li><strong class="ink">Fine-grained sketch-based image retrieval</strong> (Yu et al.)</li>
+        </ul>
+        <p class="body-text" style="margin-top:.8rem">
+          And — the bigger contribution — it established sketching as a <em class="ink">legitimate input modality</em>, not a toy. Every "sketch your search" or "draw to generate" demo since 2012 stands on this work.
+        </p>
+      </div>
+
+      <div class="col center-y">
+        <div class="sketchbox" style="background:rgba(255,250,235,.75)">
+          <div class="kicker" style="margin-bottom:.4rem">the throughline</div>
+          <p class="pull" style="font-size:1.6rem;line-height:1.35">
+            "If computers were to understand sketches as we do, sketching would give a much larger audience access to the data that has been gathered digitally over the last decades."
+          </p>
+          <div class="handwritten" style="text-align:right;color:var(--pencil);margin-top:.6rem">— Eitz, Hays &amp; Alexa, 2012</div>
+        </div>
+
+        <p class="body-text" style="margin-top:1.4rem;color:var(--pencil);font-style:italic;text-align:center">
+          Drawing predates writing. This paper is one small step toward letting us
+          <span class="scribble">talk to machines</span> the way we always have.
+        </p>
+      </div>
+    </div>
+
+    <aside class="notes">
+      <p>The lasting impact. The dataset they released — now called the TU-Berlin Sketches dataset — is the benchmark that almost every subsequent sketch-recognition paper used. Sketch-a-Net in 2015 was the first to beat humans on it using a CNN. Deep sketch hashing, sketch-to-image generation, fine-grained sketch retrieval — all build on this groundwork.</p>
+      <p>The bigger framing — and the closing quote — is in the paper itself: literacy is the bottleneck for who can talk to computers. Drawing isn't. So if we can teach machines to read sketches, we open the door to a much larger user base. That's the vision this paper opened up.</p>
+    </aside>
+  </section>
+
+  <!-- =================== SLIDE 16 — Q&A =================== -->
+  <section class="slide s16" data-i="16">
+    <div style="text-align:center">
+      <div class="kicker" style="margin-bottom:1rem">over to you</div>
+      <h1 class="title" style="line-height:.95"><span class="scribble">Q &amp; A</span></h1>
+      <p class="ask">thank you — questions, critiques, half-formed thoughts all welcome.</p>
+      <p class="handwritten" style="margin-top:3rem;color:var(--pencil);font-size:1.05rem">
+        Murat Bayraktar &middot; METU Graduate Seminar &middot; 2026-05-13
+      </p>
+    </div>
+
+    <aside class="notes">
+      <p>Open the floor. Likely questions: (1) why bag-of-features instead of deep learning — point out that AlexNet was the same year and CNNs hadn't taken over sketches yet; (2) why not use stroke order — answer: they tried, marginal gains for much higher dimensionality; (3) does this paper still matter — yes, because the dataset is still cited and the framing of "sketches as shared vocabulary" is still the lens we use.</p>
+    </aside>
+  </section>
+
+</main>
+
+<!-- HUD -->
+<div class="hud">
+  <span><span class="key">←</span> <span class="key">→</span> navigate</span>
+  <span class="dot"></span>
+  <span><span class="key">n</span> notes</span>
+  <span class="dot"></span>
+  <span><span class="key">f</span> fullscreen</span>
+</div>
+<div class="counter"><span class="now" id="cNow">1</span> / <span id="cTotal">16</span></div>
+
+<!-- Notes overlay -->
+<div class="notes-overlay" id="notesOverlay">
+  <div class="lab">Speaker notes &nbsp;·&nbsp; slide <span id="notesNum">1</span></div>
+  <div class="body" id="notesBody"></div>
+</div>
+
+<script>
+(function(){
+  const slides=[...document.querySelectorAll('.slide')];
+  const total=slides.length;
+  const cTotal=document.getElementById('cTotal');
+  const cNow=document.getElementById('cNow');
+  const progBar=document.getElementById('progBar');
+  const overlay=document.getElementById('notesOverlay');
+  const notesBody=document.getElementById('notesBody');
+  const notesNum=document.getElementById('notesNum');
+  let idx=0, notesOn=false;
+  cTotal.textContent=total;
+
+  function show(i){
+    idx=Math.max(0,Math.min(total-1,i));
+    slides.forEach((s,k)=>s.classList.toggle('active',k===idx));
+    cNow.textContent=idx+1;
+    notesNum.textContent=idx+1;
+    progBar.style.width=((idx+1)/total*100)+'%';
+    // Update notes
+    const aside=slides[idx].querySelector('aside.notes');
+    notesBody.innerHTML=aside?aside.innerHTML:'<p><em>(no notes for this slide)</em></p>';
+    // Sync URL hash
+    history.replaceState(null,'','#'+(idx+1));
+  }
+
+  function toggleNotes(){
+    notesOn=!notesOn;
+    overlay.classList.toggle('on',notesOn);
+  }
+
+  function go(d){show(idx+d)}
+
+  document.addEventListener('keydown',e=>{
+    if(e.key==='ArrowRight'||e.key===' '||e.key==='PageDown'||e.key==='ArrowDown'){e.preventDefault();go(1)}
+    else if(e.key==='ArrowLeft'||e.key==='PageUp'||e.key==='ArrowUp'){e.preventDefault();go(-1)}
+    else if(e.key==='Home'){e.preventDefault();show(0)}
+    else if(e.key==='End'){e.preventDefault();show(total-1)}
+    else if(e.key==='n'||e.key==='N'){e.preventDefault();toggleNotes()}
+    else if(e.key==='f'||e.key==='F'){e.preventDefault();
+      if(!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    }
+    else if(/^[0-9]$/.test(e.key)){
+      // 1..9 jump
+      const n=parseInt(e.key,10);
+      if(n>=1&&n<=Math.min(9,total)) show(n-1);
+    }
+  });
+
+  // Click on left/right edges to navigate
+  document.addEventListener('click',e=>{
+    if(e.target.closest('a,button,input,.notes-overlay,.hud,.counter')) return;
+    const x=e.clientX, w=window.innerWidth;
+    if(x<w*0.18) go(-1); else if(x>w*0.82) go(1);
+  });
+
+  // Touch swipe
+  let tx=null;
+  document.addEventListener('touchstart',e=>{tx=e.touches[0].clientX},{passive:true});
+  document.addEventListener('touchend',e=>{
+    if(tx===null)return;
+    const dx=(e.changedTouches[0].clientX-tx);
+    if(Math.abs(dx)>40) go(dx<0?1:-1);
+    tx=null;
+  },{passive:true});
+
+  // Honor hash
+  const initial=parseInt((location.hash||'').replace('#',''),10);
+  show(Number.isFinite(initial)&&initial>=1?initial-1:0);
+})();
+</script>
+</body>
+</html>
